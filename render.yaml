@@ -1,0 +1,29 @@
+# Render blueprint. A paid instance is required: the persistent disk and an always-on background poller
+# (free instances sleep after 15 minutes idle, which would stop polling and make the first eval call time out).
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: ndr-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: AUTO_POLL
+        value: "true"
+      - key: DB_PATH
+        value: /data/ndr.db
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: TMS_API_KEY          # create with POST /v1/sandbox/tenants, paste in the Render dashboard
+        sync: false
+      - key: ANTHROPIC_API_KEY    # optional (LLM fallback classifier)
+        sync: false
