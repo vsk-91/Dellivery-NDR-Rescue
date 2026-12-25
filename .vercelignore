@@ -1,0 +1,16 @@
+tests/
+scripts/
+docs/
+data/
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore
+render.yaml
+requirements-dev.txt

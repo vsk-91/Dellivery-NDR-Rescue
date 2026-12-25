@@ -12,12 +12,20 @@ def _b(name, default="false"):
 
 class _Settings:
     @property
-    def production(self): return os.environ.get("APP_ENV", "development").strip().lower() == "production"
+    def is_vercel(self): return bool(os.environ.get("VERCEL"))
+    @property
+    def production(self):
+        env = os.environ.get("APP_ENV")
+        if env is not None:
+            return env.strip().lower() == "production"
+        return os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
     @property
     def db_persistent(self):
         """True if the database sits on a mounted volume (or DB_PERSISTENT=true says so)."""
         if os.environ.get("DB_PERSISTENT"):
             return _b("DB_PERSISTENT")
+        if self.is_vercel:
+            return False
         d = os.path.dirname(os.path.abspath(self.db_path))
         return os.path.ismount(d)
     @property
@@ -25,7 +33,11 @@ class _Settings:
     @property
     def poll_page_size(self): return int(os.environ.get("POLL_PAGE_SIZE", "50"))
     @property
-    def db_path(self): return os.environ.get("DB_PATH", "data/ndr.db")
+    def db_path(self):
+        explicit = os.environ.get("DB_PATH")
+        if explicit:
+            return explicit
+        return "/tmp/ndr.db" if self.is_vercel else "data/ndr.db"
     @property
     def tms_base_url(self): return os.environ.get("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net").rstrip("/")
     @property
@@ -43,7 +55,9 @@ class _Settings:
     @property
     def handoff_after_min(self): return float(os.environ.get("HANDOFF_AFTER_MIN", "60"))
     @property
-    def auto_poll(self): return _b("AUTO_POLL", "true" if self.production else "false")
+    def auto_poll(self): return _b("AUTO_POLL", "true" if (self.production and not self.is_vercel) else "false")
+    @property
+    def background_loop(self): return _b("ENABLE_BACKGROUND_LOOP", "false" if self.is_vercel else "true")
     @property
     def poll_interval_s(self): return float(os.environ.get("POLL_INTERVAL_S", "60"))
     @property
@@ -114,6 +128,8 @@ def production_warnings():
         w.append("ENABLE_EVAL_HOOKS is not enabled: the /api/eval/* test hooks are off")
     if not settings.db_persistent:
         w.append(f"database '{settings.db_path}' is not on a persistent volume: conversations and the write-back queue are lost on redeploy")
+    if settings.is_vercel and not settings.background_loop:
+        w.append("running on Vercel serverless: background loop is disabled; trigger POST /api/poll, POST /api/tick, and POST /api/writebacks/recover externally")
     return w
 
 

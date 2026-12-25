@@ -44,9 +44,10 @@ async def lifespan(app):
             log.warning(w)
         log.info("production mode: TMS=%s auto_poll=%s eval_hooks=%s", settings.tms_base_url, settings.auto_poll, settings.eval_hooks)
     db.conn()
-    task = asyncio.create_task(_background())
+    task = asyncio.create_task(_background()) if settings.background_loop else None
     yield
-    task.cancel()
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
@@ -78,6 +79,7 @@ def _guard(fn):
 @app.get("/health")
 async def health():
     return {"ok": True, "env": "production" if settings.production else "development", "eval_hooks": settings.eval_hooks,
+            "runtime": "vercel" if settings.is_vercel else "server", "background_loop": settings.background_loop,
             "llm": settings.llm_enabled, "writeback_backlog": writeback.stats()["pending_retry"],
             "poller": service.poller_status(), "db": db.info()}
 
@@ -216,6 +218,13 @@ async def start(body: dict = Body(...)):
 @app.post("/api/poll")
 async def poll():
     return await _guard(service.poll_once)()
+
+
+@app.post("/api/tick")
+async def tick():
+    """Run one housekeeping pass (write-back recovery + reminders/hand-offs) on demand for serverless schedulers."""
+    await _guard(service.tick)()
+    return {"ok": True, "writeback": writeback.stats()}
 
 
 @app.post("/api/webhooks/tms")

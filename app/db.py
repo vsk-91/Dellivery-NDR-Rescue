@@ -57,7 +57,8 @@ def conn():
             Path(p).parent.mkdir(parents=True, exist_ok=True)
         _conn = sqlite3.connect(p, check_same_thread=False)
         _conn.row_factory = sqlite3.Row
-        _conn.execute("PRAGMA journal_mode=WAL")
+        journal_mode = "DELETE" if settings.is_vercel else "WAL"
+        _conn.execute(f"PRAGMA journal_mode={journal_mode}")
         _conn.execute("PRAGMA busy_timeout=5000")
         _conn.executescript(SCHEMA)
         _migrate(_conn)
